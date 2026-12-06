@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --bg1: #1e2a78;
+    --bg2: #5b1f8c;
+    --card: rgba(255, 255, 255, 0.1);
+    --card-border: rgba(255, 255, 255, 0.14);
+    --dark-card: #0b2038;
+    --dark-card-border: rgba(255, 255, 255, 0.08);
+    --nav-bg: #14142e;
+    --txt: #ffffff;
+    --mut: #b9b4d6;
+    --acc: #f97316;
+    --acc2: #ef4444;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background: linear-gradient(135deg, #1e2a78, #5b1f8c) fixed;
+    color: var(--txt);
+    margin: 0;
+    min-height: 100%;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-sans);
+    text-wrap: balance;
+  }
+
+  .font-num {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom utility surfaces matching the video theme */
+.surface-glass {
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.surface-dark {
+  background-color: #0b2038;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.surface-crimson {
+  background-color: #2a0e17;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.input-glass {
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.input-glass::placeholder {
+  color: rgba(185, 180, 214, 0.65);
+}
+
+.btn-primary-grad {
+  background: linear-gradient(90deg, #f97316, #ef4444);
+  color: #ffffff;
+}
+
+.btn-primary-grad:hover {
+  filter: brightness(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

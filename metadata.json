@@ -1,0 +1,6 @@
+{
+  "name": "Meu Tanque",
+  "description": "Controle de consumo de combustível, despesas, receitas e comparativo etanol vs gasolina.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

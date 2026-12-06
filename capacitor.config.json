@@ -1,0 +1,6 @@
+{
+  "appId": "com.meutanque.app",
+  "appName": "Meu Tanque",
+  "webDir": "dist",
+  "backgroundColor": "#1e2a78"
+}

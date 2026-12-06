@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored privately under their UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "User profile avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "TankRecord": {
+      "title": "TankRecord",
+      "description": "A vehicle fuel fill-up, expense, income, or maintenance reminder owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["fuel", "exp", "inc", "rem"],
+          "description": "Category of the vehicle record."
+        },
+        "date": {
+          "type": "string",
+          "description": "Record date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "description": "Optional HH:mm time or empty string.",
+          "maxLength": 5
+        },
+        "fuel": {
+          "type": "string",
+          "enum": ["Etanol", "Gasolina comum", "Gasolina aditivada", "Diesel", "GNV"],
+          "description": "Fuel type for fuel records.",
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number",
+          "description": "Price per liter in BRL for fuel records."
+        },
+        "total": {
+          "type": "number",
+          "description": "Monetary total in BRL."
+        },
+        "liters": {
+          "type": "number",
+          "description": "Liters fueled for fuel records."
+        },
+        "odo": {
+          "type": "number",
+          "description": "Odometer reading in kilometers."
+        },
+        "full": {
+          "type": "boolean",
+          "description": "Whether the tank was filled completely."
+        },
+        "station": {
+          "type": "string",
+          "description": "Optional gas station name.",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "description": "Description for expense, income, or reminder records.",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["ownerId", "type", "date", "time", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document containing user PII isolated to the owner."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/TankRecord" },
+      "description": "Subcollection of vehicle fuel, expense, income, and reminder records belonging to the user."
+    }
+  }
+}
