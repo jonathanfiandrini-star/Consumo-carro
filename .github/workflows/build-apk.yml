@@ -8,8 +8,14 @@ on:
         required: false
         default: ""
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -117,3 +123,15 @@ jobs:
           name: meu-tanque-apk
           path: meu-tanque-*.apk
           retention-days: 90
+
+      - name: Publicar APK na aba Releases
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: Meu Tanque v${{ env.VERSION_NAME }} (Build #${{ github.run_number }})
+          files: meu-tanque-*.apk
+          make_latest: true
+          body: |
+            APK gerado automaticamente para o Meu Tanque (v${{ env.VERSION_NAME }}, build #${{ github.run_number }}).
+            Baixe o arquivo `.apk` abaixo e instale no Android.

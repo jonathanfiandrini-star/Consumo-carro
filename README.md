@@ -41,9 +41,8 @@ No seu repositório do GitHub, abra **Settings > Secrets and variables > Actions
 - `ANDROID_KEY_ALIAS`: `meutanque`
 - `ANDROID_KEY_PASSWORD`: senha da chave (geralmente igual à do keystore)
 
-### Como gerar uma nova atualização do APK
-1. Envie suas alterações para o GitHub.
-2. Abra a aba **Actions > Gerar APK > Run workflow**.
-3. Baixe o artefato `meu-tanque-apk` (`meu-tanque-vX.Y.Z.apk`) e instale direto no celular por cima da versão anterior.
+### Como gerar e baixar o APK
+1. Envie suas alterações para o GitHub (o workflow **Gerar APK** executa automaticamente em todo push para `main`/`master`, ou manualmente em **Actions > Gerar APK > Run workflow**).
+2. Após terminar, baixe o arquivo `.apk` diretamente na página inicial do repositório em **Releases** (ou dentro da execução em **Actions > Gerar APK > Artifacts > `meu-tanque-apk`**) e instale no celular.
 
 > **Nota sobre Login Google no APK:** se você distribuir o app como APK compilado, lembre-se de adicionar a impressão digital **SHA-1** do seu keystore (`keytool -list -v -keystore meu-tanque-release.jks`) nas configurações do app Android no Console do Firebase.
