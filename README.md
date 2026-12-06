@@ -4,10 +4,11 @@ Aplicativo de controle de consumo de combustível, despesas, receitas e comparat
 
 ## Hospedar e renderizar pelo GitHub Pages
 1. Envie todos os arquivos deste projeto para o seu repositório no GitHub (branch `main` ou `master`).
-2. No repositório do GitHub, abra **Settings > Pages**.
-3. Em **Build and deployment > Source**, selecione **GitHub Actions**.
-4. O workflow **Publicar no GitHub Pages** será executado automaticamente e exibirá o link público do seu aplicativo (ex.: `https://seu-usuario.github.io/seu-repositorio/`).
-5. **Importante para o Login Google funcionar no GitHub Pages:**
+2. Certifique-se de que o repositório esteja **Público** (em contas gratuitas do GitHub, o GitHub Pages só funciona em repositórios públicos).
+3. Após o workflow **Publicar no GitHub Pages** concluir com sucesso, abra no GitHub **Settings > Pages**.
+4. Em **Build and deployment > Source**, selecione **Deploy from a branch**, escolha a branch **`gh-pages`** e a pasta **`/ (root)`**, e clique em **Save**.
+5. Em instantes o aplicativo estará disponível em `https://seu-usuario.github.io/seu-repositorio/`.
+6. **Importante para o Login Google funcionar no GitHub Pages:**
    - Abra o **Firebase Console** do projeto (`generated-compiler-kklwk`) > **Authentication > Settings > Authorized domains**.
    - Clique em **Add domain** e adicione `seu-usuario.github.io`.
 
