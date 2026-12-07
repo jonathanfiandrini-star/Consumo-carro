@@ -9,6 +9,8 @@ import {
   dfmt,
   num,
 } from '../utils/fuelMath';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getGitHubReleasesUrl } from '../utils/releasesUrl';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HomeViewProps {
@@ -37,6 +39,8 @@ export function HomeView({
   const [ethanolPrice, setEthanolPrice] = useState('');
   const [gasolinePrice, setGasolinePrice] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const { isInstalled, isIOS } = usePWAInstall();
+  const releasesUrl = getGitHubReleasesUrl();
 
   const currentYear = String(new Date().getFullYear());
   const annualSpend = records.reduce((sum, r) => {
@@ -300,8 +304,18 @@ export function HomeView({
         </section>
       </div>
 
-      <footer className="pt-2 text-center lg:text-left text-xs text-[#b9b4d6]/75 font-num">
-        Meu Tanque · v{__APP_VERSION__}
+      <footer className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-x-3 gap-y-1 text-xs text-[#b9b4d6]/75 font-num">
+        <span>Meu Tanque · v{__APP_VERSION__}</span>
+        {!isInstalled && !isIOS && (
+          <a
+            href={releasesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#fdba74] hover:text-white underline underline-offset-4 font-sans font-medium"
+          >
+            Baixar APK (Android)
+          </a>
+        )}
       </footer>
     </div>
   );

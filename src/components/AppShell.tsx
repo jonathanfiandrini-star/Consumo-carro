@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { TabId } from '../types/fuel';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { num } from '../utils/fuelMath';
+import { getGitHubReleasesUrl } from '../utils/releasesUrl';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AppShellProps {
@@ -44,6 +46,9 @@ export function AppShell({
   latestOdo,
   children,
 }: AppShellProps) {
+  const { isInstalled, isIOS } = usePWAInstall();
+  const releasesUrl = getGitHubReleasesUrl();
+
   return (
     <div className="min-h-screen text-white flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
@@ -130,8 +135,18 @@ export function AppShell({
             </button>
           </div>
 
-          <div className="px-1 text-[11px] text-[#b9b4d6]/75 font-num">
-            Versão {__APP_VERSION__}
+          <div className="px-1 flex items-center justify-between gap-2 text-[11px] text-[#b9b4d6]/75 font-num">
+            <span>Versão {__APP_VERSION__}</span>
+            {!isInstalled && !isIOS && (
+              <a
+                href={releasesUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#fdba74] hover:text-white underline underline-offset-2 font-sans font-medium"
+              >
+                Baixar APK
+              </a>
+            )}
           </div>
         </div>
       </aside>

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Cloud, ShieldCheck } from 'lucide-react';
 import { signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getGitHubReleasesUrl } from '../utils/releasesUrl';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
@@ -11,6 +13,8 @@ interface AuthGateProps {
 export function AuthGate({ localRecordsCount }: AuthGateProps) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { isInstalled, isIOS } = usePWAInstall();
+  const releasesUrl = getGitHubReleasesUrl();
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -124,8 +128,18 @@ export function AuthGate({ localRecordsCount }: AuthGateProps) {
           <div className="w-full max-w-[220px]">
             <PWAInstallButton />
           </div>
-          <div className="text-xs text-[#b9b4d6]/75 font-num">
-            Versão {__APP_VERSION__}
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#b9b4d6]/75 font-num">
+            <span>Versão {__APP_VERSION__}</span>
+            {!isInstalled && !isIOS && (
+              <a
+                href={releasesUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#fdba74] hover:text-white underline underline-offset-4 font-sans font-medium"
+              >
+                Baixar APK (Android)
+              </a>
+            )}
           </div>
         </div>
       </div>

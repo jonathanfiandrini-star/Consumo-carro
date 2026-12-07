@@ -20,15 +20,12 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
@@ -36,37 +33,207 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Instalar dependências e gerar build web
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      - name: Preparar projeto Android (Capacitor)
-        run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Atualizar versionCode e versionName automaticamente
+      - name: Definir versão e endereço do GitHub Pages
         env:
           INPUT_VERSION: ${{ github.event.inputs.version_name }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
           VERSION_NAME="${INPUT_VERSION:-$PKG_VERSION}"
+          OWNER="${GITHUB_REPOSITORY_OWNER}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          if [ "$REPO" = "${OWNER}.github.io" ]; then
+            PAGES_URL="https://${OWNER}.github.io/"
+          else
+            PAGES_URL="https://${OWNER}.github.io/${REPO}/"
+          fi
           echo "VERSION_NAME=$VERSION_NAME" >> $GITHUB_ENV
+          echo "RUN_NUMBER=$RUN_NUMBER" >> $GITHUB_ENV
+          echo "PAGES_URL=$PAGES_URL" >> $GITHUB_ENV
+          echo "Gerando APK v${VERSION_NAME} (build #${RUN_NUMBER}) apontando para ${PAGES_URL}"
+
+      - name: Gerar projeto Android TWA (Meu Tanque)
+        run: |
+          rm -rf android-twa
+          mkdir -p android-twa/app/src/main/res/values
+          mkdir -p android-twa/app/src/main/res/xml
+          mkdir -p android-twa/app/src/main/res/drawable
+          mkdir -p android-twa/app/src/main/res/mipmap-xxhdpi
+          mkdir -p android-twa/app/src/main/res/mipmap-xxxhdpi
+
+          cp public/pwa-192x192.png android-twa/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          cp public/pwa-512x512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp public/pwa-512x512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          cp public/pwa-512x512.png android-twa/app/src/main/res/drawable/splash.png
+
+          cat << 'EOF' > android-twa/settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MeuTanque"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > android-twa/build.gradle
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat << 'EOF' > android-twa/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << EOF > android-twa/app/src/main/res/values/colors.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="colorPrimary">#1E2A78</color>
+              <color name="colorPrimaryDark">#14142E</color>
+              <color name="navigationColor">#14142E</color>
+              <color name="backgroundColor">#1E2A78</color>
+          </resources>
+          EOF
+
+          cat << EOF > android-twa/app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Meu Tanque</string>
+              <string name="default_url">${PAGES_URL}</string>
+              <string name="provider_authority">com.meutanque.app.fileprovider</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > android-twa/app/src/main/res/xml/filepaths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <files-path name="twa_splash" path="twa_splash/" />
+          </paths>
+          EOF
+
+          cat << 'EOF' > android-twa/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.support.customtabs.action.CustomTabsService" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Translucent.NoTitleBar">
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="@string/provider_authority"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/filepaths" />
+                  </provider>
+
+                  <activity
+                      android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:theme="@android:style/Theme.Translucent.NoTitleBar">
+
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.DEFAULT_URL"
+                          android:value="__PAGES_URL__" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
+                          android:resource="@color/colorPrimary" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
+                          android:resource="@color/navigationColor" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE"
+                          android:resource="@drawable/splash" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR"
+                          android:resource="@color/backgroundColor" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION"
+                          android:value="300" />
+                      <meta-data
+                          android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
+                          android:value="@string/provider_authority" />
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
           node -e '
             const fs = require("fs");
-            const gradlePath = "android/app/build.gradle";
-            let content = fs.readFileSync(gradlePath, "utf8");
-            const vc = process.env.RUN_NUMBER;
-            const vn = process.env.VERSION_NAME;
-            content = content.replace(/versionCode\s+\d+/, "versionCode " + vc);
-            content = content.replace(/versionName\s+"[^"]*"/, "versionName \"" + vn + "\"");
-            fs.writeFileSync(gradlePath, content);
+            const p = "android-twa/app/src/main/AndroidManifest.xml";
+            const xml = fs.readFileSync(p, "utf8").replace("__PAGES_URL__", process.env.PAGES_URL);
+            fs.writeFileSync(p, xml);
           '
+
+          cat << EOF > android-twa/app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.meutanque.app'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId "com.meutanque.app"
+                  minSdk 24
+                  targetSdk 35
+                  versionCode ${RUN_NUMBER}
+                  versionName "${VERSION_NAME}"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+          }
+          EOF
 
       - name: Configurar assinatura persistente (se secrets configurados)
         env:
@@ -76,62 +243,68 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+            echo "$KEYSTORE_B64" | base64 --decode > android-twa/app/release.keystore
             node -e '
               const fs = require("fs");
-              const gradlePath = "android/app/build.gradle";
+              const gradlePath = "android-twa/app/build.gradle";
               let content = fs.readFileSync(gradlePath, "utf8");
               const signingBlock = `
-    signingConfigs {
-        release {
-            storeFile file("release.keystore")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-    }
-    buildTypes {`;
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {`;
               content = content.replace(/buildTypes\s*\{/, signingBlock);
               content = content.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.release");
               fs.writeFileSync(gradlePath, content);
             '
             echo "HAS_SIGNING=true" >> $GITHUB_ENV
           else
-            echo "::warning::Secrets de assinatura não configurados. Será gerado APK debug; para instalar novas versões por cima da anterior no Android, configure ANDROID_KEYSTORE_BASE64 e os demais secrets."
+            echo "::notice::Secrets de assinatura não cadastrados; compilando APK pronto para instalação direta. As atualizações web chegam automaticamente pelo GitHub Pages."
             echo "HAS_SIGNING=false" >> $GITHUB_ENV
           fi
 
-      - name: Compilar APK
+      - name: Compilar APK Android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cd android
-          chmod +x gradlew
+          cd android-twa
           if [ "$HAS_SIGNING" = "true" ]; then
-            ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk ../meu-tanque-v${{ env.VERSION_NAME }}.apk
+            gradle assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../Meu-Tanque-v${{ env.VERSION_NAME }}.apk
           else
-            ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../meu-tanque-debug-v${{ env.VERSION_NAME }}.apk
+            gradle assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../Meu-Tanque-v${{ env.VERSION_NAME }}.apk
           fi
+          ls -lh ../Meu-Tanque-*.apk
 
       - name: Publicar artefato do APK
         uses: actions/upload-artifact@v4
         with:
           name: meu-tanque-apk
-          path: meu-tanque-*.apk
+          path: Meu-Tanque-*.apk
           retention-days: 90
 
-      - name: Publicar APK na aba Releases
+      - name: Publicar APK pronto na aba Releases
         uses: softprops/action-gh-release@v2
-        continue-on-error: true
         with:
           tag_name: v${{ env.VERSION_NAME }}
-          name: Meu Tanque v${{ env.VERSION_NAME }} (Build #${{ github.run_number }})
-          files: meu-tanque-*.apk
+          name: Meu Tanque v${{ env.VERSION_NAME }}
+          files: Meu-Tanque-*.apk
+          overwrite_files: true
           make_latest: true
           body: |
-            APK gerado automaticamente para o Meu Tanque (v${{ env.VERSION_NAME }}, build #${{ github.run_number }}).
-            Baixe o arquivo `.apk` abaixo e instale no Android.
+            ### Como baixar e instalar no Android (sem computador)
+            1. Toque no arquivo **`Meu-Tanque-v${{ env.VERSION_NAME }}.apk`** abaixo em **Assets** para fazer o download.
+            2. Quando terminar, toque na notificação de download e confirme **Instalar** (se o Android pedir, permita instalar apps desconhecidos pelo Chrome).
+            3. Abra o **Meu Tanque** e faça login normalmente com sua conta Google.
+
+            **Versão:** `v${{ env.VERSION_NAME }}` (Build #${{ github.run_number }})
+            **Endereço conectado:** ${{ env.PAGES_URL }}
+            As atualizações futuras da interface chegam automaticamente pelo GitHub Pages sem precisar baixar o APK novamente.
