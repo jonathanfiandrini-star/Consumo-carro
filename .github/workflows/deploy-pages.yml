@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: "pages"
@@ -57,3 +58,15 @@ jobs:
           publish_dir: ./dist
           publish_branch: gh-pages
           force_orphan: true
+
+      - name: Ativar GitHub Pages automaticamente na branch gh-pages
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X POST "/repos/${GITHUB_REPOSITORY}/pages" \
+            -f "source[branch]=gh-pages" \
+            -f "source[path]=/" || \
+          gh api -X PUT "/repos/${GITHUB_REPOSITORY}/pages" \
+            -f "source[branch]=gh-pages" \
+            -f "source[path]=/" || true
