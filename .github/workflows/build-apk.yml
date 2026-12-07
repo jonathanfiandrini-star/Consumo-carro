@@ -27,18 +27,18 @@ jobs:
       - name: Baixar código
         uses: actions/checkout@v4
 
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: Definir versão e endereço do GitHub Pages
+      - name: Verificar disponibilidade do GitHub Pages e definir modo do APK
         env:
           INPUT_VERSION: ${{ github.event.inputs.version_name }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -52,12 +52,35 @@ jobs:
           else
             PAGES_URL="https://${OWNER}.github.io/${REPO}/"
           fi
+
+          HTTP_CODE=$(curl -s -L -o /dev/null -w "%{http_code}" "$PAGES_URL" || echo "000")
+          if [ "$HTTP_CODE" = "200" ]; then
+            BUILD_MODE="twa"
+            echo "::notice::GitHub Pages ativo ($PAGES_URL). Gerando APK TWA conectado à web."
+          else
+            BUILD_MODE="capacitor"
+            echo "::warning::GitHub Pages retornou HTTP $HTTP_CODE em $PAGES_URL. Gerando APK standalone completo com aplicativo embutido para evitar tela 404."
+          fi
+
           echo "VERSION_NAME=$VERSION_NAME" >> $GITHUB_ENV
           echo "RUN_NUMBER=$RUN_NUMBER" >> $GITHUB_ENV
           echo "PAGES_URL=$PAGES_URL" >> $GITHUB_ENV
-          echo "Gerando APK v${VERSION_NAME} (build #${RUN_NUMBER}) apontando para ${PAGES_URL}"
+          echo "BUILD_MODE=$BUILD_MODE" >> $GITHUB_ENV
 
-      - name: Gerar projeto Android TWA (Meu Tanque)
+      # ── MODO A: TWA conectado ao GitHub Pages (quando HTTP 200) ──────────────
+      - name: Configurar Gradle (modo TWA)
+        if: env.BUILD_MODE == 'twa'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Gerar e compilar APK TWA
+        if: env.BUILD_MODE == 'twa'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           rm -rf android-twa
           mkdir -p android-twa/app/src/main/res/values
@@ -102,7 +125,7 @@ jobs:
           android.nonTransitiveRClass=true
           EOF
 
-          cat << EOF > android-twa/app/src/main/res/values/colors.xml
+          cat << 'EOF' > android-twa/app/src/main/res/values/colors.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <color name="colorPrimary">#1E2A78</color>
@@ -235,14 +258,7 @@ jobs:
           }
           EOF
 
-      - name: Configurar assinatura persistente (se secrets configurados)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > android-twa/app/release.keystore
             node -e '
               const fs = require("fs");
@@ -262,27 +278,91 @@ jobs:
               content = content.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.release");
               fs.writeFileSync(gradlePath, content);
             '
-            echo "HAS_SIGNING=true" >> $GITHUB_ENV
+            cd android-twa
+            gradle assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../Meu-Tanque-v${VERSION_NAME}.apk
           else
-            echo "::notice::Secrets de assinatura não cadastrados; compilando APK pronto para instalação direta. As atualizações web chegam automaticamente pelo GitHub Pages."
-            echo "HAS_SIGNING=false" >> $GITHUB_ENV
+            cd android-twa
+            gradle assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../Meu-Tanque-v${VERSION_NAME}.apk
           fi
 
-      - name: Compilar APK Android
+      # ── MODO B: Capacitor Standalone (quando GitHub Pages ainda retorna 404) ─
+      - name: Compilar aplicativo web para APK standalone
+        if: env.BUILD_MODE == 'capacitor'
         env:
+          VITE_BASE_PATH: "/"
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Gerar e compilar APK Capacitor standalone
+        if: env.BUILD_MODE == 'capacitor'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cd android-twa
-          if [ "$HAS_SIGNING" = "true" ]; then
-            gradle assembleRelease --no-daemon
-            cp app/build/outputs/apk/release/app-release.apk ../Meu-Tanque-v${{ env.VERSION_NAME }}.apk
+          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2
+          rm -rf android
+          npx cap add android
+
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              cp public/pwa-192x192.png "$dir/ic_launcher.png" || true
+              cp public/pwa-192x192.png "$dir/ic_launcher_round.png" || true
+            fi
+          done
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          cp public/pwa-512x512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp public/pwa-512x512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+
+          npx cap sync android
+
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let content = fs.readFileSync(gradlePath, "utf8");
+            content = content.replace(/versionCode\s+\d+/, "versionCode " + process.env.RUN_NUMBER);
+            content = content.replace(/versionName\s+"[^"]*"/, "versionName \"" + process.env.VERSION_NAME + "\"");
+            fs.writeFileSync(gradlePath, content);
+          '
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+            node -e '
+              const fs = require("fs");
+              const gradlePath = "android/app/build.gradle";
+              let content = fs.readFileSync(gradlePath, "utf8");
+              const signingBlock = `
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {`;
+              content = content.replace(/buildTypes\s*\{/, signingBlock);
+              content = content.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.release");
+              fs.writeFileSync(gradlePath, content);
+            '
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../Meu-Tanque-v${VERSION_NAME}.apk
           else
-            gradle assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk ../Meu-Tanque-v${{ env.VERSION_NAME }}.apk
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../Meu-Tanque-v${VERSION_NAME}.apk
           fi
-          ls -lh ../Meu-Tanque-*.apk
+
+      - name: Conferir APK gerado
+        run: ls -lh Meu-Tanque-*.apk
 
       - name: Publicar artefato do APK
         uses: actions/upload-artifact@v4
@@ -302,9 +382,8 @@ jobs:
           body: |
             ### Como baixar e instalar no Android (sem computador)
             1. Toque no arquivo **`Meu-Tanque-v${{ env.VERSION_NAME }}.apk`** abaixo em **Assets** para fazer o download.
-            2. Quando terminar, toque na notificação de download e confirme **Instalar** (se o Android pedir, permita instalar apps desconhecidos pelo Chrome).
-            3. Abra o **Meu Tanque** e faça login normalmente com sua conta Google.
+            2. Quando terminar, toque no arquivo baixado e confirme **Instalar** (permitindo apps pelo Chrome se o Android solicitar).
 
-            **Versão:** `v${{ env.VERSION_NAME }}` (Build #${{ github.run_number }})
-            **Endereço conectado:** ${{ env.PAGES_URL }}
-            As atualizações futuras da interface chegam automaticamente pelo GitHub Pages sem precisar baixar o APK novamente.
+            **Modo compilado:** `${{ env.BUILD_MODE }}` · **Versão:** `v${{ env.VERSION_NAME }}` (Build #${{ github.run_number }})
+            - Se `capacitor`: o aplicativo inteiro já vai embutido dentro do APK (sem erro 404). Toque em **Usar neste aparelho (sem login)** para começar imediatamente.
+            - Se `twa`: conectado ao GitHub Pages (${{ env.PAGES_URL }}), com Login Google e atualizações automáticas.

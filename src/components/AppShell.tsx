@@ -20,7 +20,7 @@ interface AppShellProps {
   onSelectTab: (tab: TabId) => void;
   onQuickRefuel: () => void;
   onSignOut: () => void;
-  user: User;
+  user: User | null;
   latestOdo?: number;
   children: React.ReactNode;
 }
@@ -118,17 +118,17 @@ export function AppShell({
           <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2 px-1">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-white truncate">
-                {user.displayName || 'Conta Google'}
+                {user ? user.displayName || 'Conta Google' : 'Modo local'}
               </div>
               <div className="text-[11px] text-[#b9b4d6] truncate">
-                {user.email}
+                {user ? user.email : 'Salvo neste aparelho'}
               </div>
             </div>
             <button
               type="button"
               onClick={onSignOut}
-              title="Sair da conta"
-              aria-label="Sair da conta Google"
+              title={user ? 'Sair da conta' : 'Conectar conta Google'}
+              aria-label={user ? 'Sair da conta Google' : 'Conectar conta Google'}
               className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#b9b4d6] hover:text-white hover:bg-white/10 transition-colors shrink-0"
             >
               <LogOut className="w-4 h-4" />

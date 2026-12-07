@@ -17,7 +17,9 @@ import {
   subscribeUserRecords,
 } from './services/tankFirestore';
 import { FuelRecord, RecordType, TabId, TankRecord } from './types/fuel';
-import { loadTankState } from './utils/storage';
+import { loadTankState, saveTankState } from './utils/storage';
+
+const LOCAL_MODE_KEY = 'meu-tanque-local-mode';
 
 function getLocalStoredRecords(): TankRecord[] {
   try {
@@ -33,6 +35,13 @@ function getLocalStoredRecords(): TankRecord[] {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [localMode, setLocalMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LOCAL_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [records, setRecords] = useState<TankRecord[]>([]);
   const [recordsLoaded, setRecordsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('inicio');
@@ -73,10 +82,14 @@ export default function App() {
       setUser(firebaseUser);
       setAuthReady(true);
       if (!firebaseUser) {
-        setRecords([]);
-        setRecordsLoaded(false);
+        if (!localMode) {
+          setRecords([]);
+          setRecordsLoaded(false);
+        }
       } else {
+        setLocalMode(false);
         try {
+          localStorage.removeItem(LOCAL_MODE_KEY);
           const dismissed =
             localStorage.getItem(`meu-tanque-migrated-${firebaseUser.uid}`) ===
             '1';
@@ -87,7 +100,14 @@ export default function App() {
       }
     });
     return unsubscribe;
-  }, []);
+  }, [localMode]);
+
+  useEffect(() => {
+    if (!authReady || user || !localMode) return;
+    const state = loadTankState();
+    setRecords(state.recs);
+    setRecordsLoaded(true);
+  }, [authReady, user, localMode]);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -182,6 +202,16 @@ export default function App() {
   };
 
   const handleAddRecords = async (newRecords: TankRecord[]) => {
+    if (localMode && !user) {
+      const current = loadTankState();
+      const updated = [...newRecords, ...current.recs];
+      saveTankState({ ...current, recs: updated });
+      setRecords(updated);
+      setActiveTab('hist');
+      setActiveForm(null);
+      window.scrollTo({ top: 0 });
+      return;
+    }
     if (!user) return;
     try {
       await saveRecordsToCloud(user.uid, newRecords);
@@ -194,6 +224,14 @@ export default function App() {
   };
 
   const handleDeleteRecord = async (id: string) => {
+    if (localMode && !user) {
+      const current = loadTankState();
+      const updated = current.recs.filter((r) => r.id !== id);
+      saveTankState({ ...current, recs: updated });
+      setRecords(updated);
+      showToast('Registro excluído.', 'info');
+      return;
+    }
     if (!user) return;
     try {
       await deleteRecordFromCloud(user.uid, id);
@@ -203,7 +241,32 @@ export default function App() {
     }
   };
 
+  const handleContinueLocal = () => {
+    try {
+      localStorage.setItem(LOCAL_MODE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    const state = loadTankState();
+    setRecords(state.recs);
+    setRecordsLoaded(true);
+    setLocalMode(true);
+  };
+
   const handleSignOut = async () => {
+    if (localMode && !user) {
+      try {
+        localStorage.removeItem(LOCAL_MODE_KEY);
+      } catch {
+        // ignore
+      }
+      setLocalMode(false);
+      setRecords([]);
+      setRecordsLoaded(false);
+      setActiveTab('inicio');
+      setActiveForm(null);
+      return;
+    }
     try {
       await signOut(auth);
       setActiveTab('inicio');
@@ -226,11 +289,14 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!user && !localMode) {
     return (
       <>
         <PWAUpdateBanner />
-        <AuthGate localRecordsCount={localRecords.length} />
+        <AuthGate
+          localRecordsCount={localRecords.length}
+          onContinueLocal={handleContinueLocal}
+        />
       </>
     );
   }

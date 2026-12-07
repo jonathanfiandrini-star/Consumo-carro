@@ -15,7 +15,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface HomeViewProps {
   records: TankRecord[];
-  user: User;
+  user: User | null;
   pendingLocalCount: number;
   migratingLocal: boolean;
   onImportLocalRecords: () => void;
@@ -88,16 +88,16 @@ export function HomeView({
         <div className="lg:hidden flex items-center gap-2">
           <PWAInstallButton compact />
           <span className="text-xs text-[#b9b4d6] truncate max-w-[110px]">
-            {user.displayName || user.email}
+            {user ? user.displayName || user.email : 'Modo local'}
           </span>
           <button
             type="button"
             onClick={onSignOut}
-            aria-label="Sair da conta Google"
+            aria-label={user ? 'Sair da conta Google' : 'Conectar conta Google'}
             className="min-h-[38px] px-2.5 py-1.5 rounded-xl surface-glass text-xs font-semibold text-[#b9b4d6] hover:text-white flex items-center gap-1.5 shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Sair</span>
+            <span>{user ? 'Sair' : 'Entrar'}</span>
           </button>
         </div>
       </div>

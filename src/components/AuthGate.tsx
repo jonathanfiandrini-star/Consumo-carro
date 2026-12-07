@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Cloud, ShieldCheck } from 'lucide-react';
+import { Cloud, ShieldCheck, Smartphone } from 'lucide-react';
 import { signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -8,13 +8,23 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
   localRecordsCount: number;
+  onContinueLocal: () => void;
 }
 
-export function AuthGate({ localRecordsCount }: AuthGateProps) {
+export function AuthGate({ localRecordsCount, onContinueLocal }: AuthGateProps) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const { isInstalled, isIOS } = usePWAInstall();
   const releasesUrl = getGitHubReleasesUrl();
+  const isNativeAPK =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (
+        window as unknown as {
+          Capacitor?: { isNativePlatform?: () => boolean };
+        }
+      ).Capacitor?.isNativePlatform?.()
+    );
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -117,6 +127,27 @@ export function AuthGate({ localRecordsCount }: AuthGateProps) {
             </svg>
             <span>{loading ? 'Conectando...' : 'Entrar com Google'}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={onContinueLocal}
+            className={`w-full min-h-[48px] rounded-[14px] text-sm font-semibold flex items-center justify-center gap-2.5 px-4 transition-colors ${
+              isNativeAPK
+                ? 'bg-white/15 hover:bg-white/20 text-white border border-white/20'
+                : 'surface-glass hover:bg-white/10 text-[#b9b4d6] hover:text-white'
+            }`}
+          >
+            <Smartphone className="w-4 h-4 text-[#f97316] shrink-0" />
+            <span>Usar neste aparelho (sem login)</span>
+          </button>
+
+          {isNativeAPK && (
+            <p className="text-xs text-[#b9b4d6]/90 text-center leading-relaxed">
+              No modo APK offline seus dados ficam salvos neste aparelho. Para
+              sincronizar com sua conta Google, ative o GitHub Pages do
+              repositório.
+            </p>
+          )}
 
           <div className="flex items-center justify-center gap-2 text-xs text-[#b9b4d6]">
             <ShieldCheck className="w-4 h-4 text-[#34d399] shrink-0" />
